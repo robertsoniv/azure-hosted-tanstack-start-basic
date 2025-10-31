@@ -1,5 +1,63 @@
 Welcome to your new TanStack app! 
 
+# Azure Deployment Ready
+
+This TanStack Start application has been configured for deployment to **Azure App Service**. It includes a custom Node.js HTTP server adapter that bridges TanStack Start's Web Standard Fetch API with Azure's hosting environment.
+
+## What We've Implemented
+
+### 🚀 Custom Server Adapter
+A lightweight production server adapter (`server-adapter.js`) that:
+- Converts Node.js HTTP requests to Web Standard Request objects
+- Handles TanStack Start's SSR, API routes, and server functions
+- Efficiently serves static assets from `dist/client/`
+- Implements proper streaming for optimal performance
+- Handles graceful shutdowns for zero-downtime deployments
+
+**[📖 Read Detailed Server Adapter Documentation →](./SERVER_ADAPTER_INFO.md)**
+
+### 📦 Deployment Configuration
+- **`.deploymentignore`**: Optimized to exclude source files and reduce deployment size
+- **Production-ready structure**: All necessary files at root level for Azure
+- **Environment variable support**: Works with Azure App Service configuration
+
+### 🏗️ Architecture Insights
+
+**Key Learnings:**
+- TanStack Start uses a unified server entry point that exports a Web Fetch API handler
+- Azure App Service expects traditional Node.js HTTP servers
+- The adapter bridges this gap without requiring Express or other frameworks
+- Static files are served directly for optimal performance
+- SSR, API routes, and server functions all flow through the same handler
+
+**Why Not Azure Functions?**
+- Azure Functions V4 doesn't natively support Web Standard Fetch handlers
+- TanStack Start needs a persistent HTTP server for SSR
+- Cold starts would severely impact SSR performance
+- Azure App Service is the recommended hosting solution
+
+**Alternative Considered:**
+- Nitro (built into TanStack Start) doesn't have an Azure App Service preset yet
+- Custom adapter is simpler and more maintainable for single-platform deployment
+- Future migration to Nitro possible if Azure preset becomes available
+
+## Quick Start
+
+### Development
+```bash
+npm install
+npm run dev
+```
+
+### Production Build & Test
+```bash
+npm run build
+npm start
+```
+
+### Deploy to Azure
+See deployment section below for Azure App Service setup.
+
 # Getting Started
 
 To run this application:
@@ -16,6 +74,10 @@ To build this application for production:
 ```bash
 npm run build
 ```
+
+The build creates:
+- `dist/client/` - Static assets (JS, CSS, images)
+- `dist/server/` - Server-side code with Fetch handler
 
 ## Testing
 
@@ -304,6 +366,146 @@ You can find out everything you need to know on how to use TanStack Store in the
 # Demo files
 
 Files prefixed with `demo` can be safely deleted. They are there to provide a starting point for you to play around with the features you've installed.
+
+# Deployment to Azure App Service
+
+This application is ready to deploy to Azure App Service with minimal configuration.
+
+## Prerequisites
+
+- Azure subscription
+- Azure CLI installed (or use VS Code Azure extension)
+- Node.js 20 LTS
+
+## Deployment Steps
+
+### Option 1: Azure CLI (Recommended)
+
+```bash
+# Login to Azure
+az login
+
+# Create a resource group
+az group create --name tanstack-rg --location eastus
+
+# Create an App Service plan
+az appservice plan create \
+  --name tanstack-plan \
+  --resource-group tanstack-rg \
+  --sku B1 \
+  --is-linux
+
+# Create the web app
+az webapp create \
+  --resource-group tanstack-rg \
+  --plan tanstack-plan \
+  --name your-unique-app-name \
+  --runtime "NODE:20-lts"
+
+# Configure startup command
+az webapp config set \
+  --resource-group tanstack-rg \
+  --name your-unique-app-name \
+  --startup-file "node server-adapter.js"
+
+# Deploy from local Git or use zip deploy
+az webapp up --name your-unique-app-name --resource-group tanstack-rg
+```
+
+### Option 2: VS Code Azure Extension
+
+1. Install the **Azure App Service** extension
+2. Build your project: `npm run build`
+3. Right-click on your project → **Deploy to Web App**
+4. Follow the prompts to create or select your App Service
+5. In Azure Portal, set **Startup Command** to: `node server-adapter.js`
+
+### Option 3: GitHub Actions
+
+Create `.github/workflows/azure-deploy.yml`:
+
+```yaml
+name: Deploy to Azure App Service
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v3
+    
+    - name: Setup Node.js
+      uses: actions/setup-node@v3
+      with:
+        node-version: '20'
+        
+    - name: Install and Build
+      run: |
+        npm ci
+        npm run build
+        
+    - name: Deploy to Azure
+      uses: azure/webapps-deploy@v2
+      with:
+        app-name: 'your-app-name'
+        publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+```
+
+## Post-Deployment Configuration
+
+In Azure Portal, configure these settings:
+
+1. **Application Settings**:
+   - `NODE_ENV`: `production`
+   - `WEBSITE_NODE_DEFAULT_VERSION`: `20-lts`
+
+2. **General Settings**:
+   - **Stack**: Node
+   - **Node Version**: 20 LTS
+   - **Startup Command**: `node server-adapter.js`
+   - **Always On**: Enable (prevents cold starts on paid tiers)
+
+3. **Deployment Settings**:
+   - Consider enabling continuous deployment from GitHub
+
+## What Gets Deployed
+
+Files included in deployment (see `.deploymentignore` for exclusions):
+- ✅ `dist/` folder (built application)
+- ✅ `server-adapter.js` (server entry point)
+- ✅ `package.json` and `package-lock.json`
+- ❌ `src/` (source code - excluded)
+- ❌ `node_modules/` (Azure installs these)
+- ❌ Configuration files (excluded)
+
+## Verifying Deployment
+
+After deployment, test these endpoints:
+- `https://your-app.azurewebsites.net/` - Home page (SSR)
+- `https://your-app.azurewebsites.net/demo/start/ssr/full-ssr` - SSR demo
+- `https://your-app.azurewebsites.net/demo/start/server-funcs` - Server functions demo
+- `https://your-app.azurewebsites.net/demo/api/names` - API route
+
+## Troubleshooting
+
+### App Won't Start
+- Check logs in Azure Portal → Log Stream
+- Verify startup command is set to `node server-adapter.js`
+- Ensure Node version is 20 LTS
+
+### Static Files 404
+- Verify `dist/client/` folder was deployed
+- Check that build ran successfully before deployment
+
+### 500 Errors
+- Check Application Insights logs
+- Verify environment variables are set
+- Review server-adapter.js error handling
+
+**For detailed server adapter documentation, see [SERVER_ADAPTER_INFO.md](./SERVER_ADAPTER_INFO.md)**
 
 # Learn More
 
